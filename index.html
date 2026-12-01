@@ -206,8 +206,6 @@ select.btn { padding-right: 8px; max-width: 210px; }
     <select id="weekSelect" class="btn" title="Nur Unterricht einer bestimmten Kalenderwoche anzeigen"></select>
     <button id="nextWeek" class="btn icon" title="Nächste Woche" aria-label="Nächste Woche">▶</button>
     <button id="todayBtn" class="btn hideNarrow" title="Diese Woche anzeigen">Heute</button>
-    <button id="printBtn" class="btn icon" title="Drucken / als PDF sichern" aria-label="Drucken">🖨</button>
-    <button id="printAllBtn" class="btn hideNarrow" title="Alle Pläne der Liste drucken / als PDF sichern">Alle 🖨</button>
   </span>
   <button id="openBtn" class="btn icon" title="Stundenplan (.lsp) öffnen" aria-label="Öffnen">📂</button>
   <input id="fileInput" type="file" hidden>
@@ -976,6 +974,15 @@ function placeLessons(items, reserveAB) {
   return out;
 }
 
+// Aufsichten: Wert x = Pause nach der x. Stunde (0 = vor der 1. Stunde).
+// Die Mittagspause nach der 6. Stunde ist zweigeteilt: 6 = 1. Aufsicht, 7 = 2. Aufsicht (gleiche Pause).
+const dutySlot = s => s === 7 ? 6 : s;
+function dutyTitle(s) { return { 0: "Aufsicht vor Unterricht", 6: "1. Aufsicht", 7: "2. Aufsicht" }[s] ?? "Aufsicht"; }
+function dutyHelp(s) {
+  return { 0: "Aufsicht vor der 1. Stunde", 6: "1. Aufsicht in der Mittagspause nach der 6. Stunde (erste Hälfte)",
+    7: "2. Aufsicht in der Mittagspause nach der 6. Stunde (zweite Hälfte)" }[s] ?? ("Aufsicht in der Pause nach der " + s + ". Stunde");
+}
+
 function buildGrid(plan, sel, mask, subWeek, opts) {
   const all = subWeek !== null ? plan.substitutionItems(sel, subWeek)
     : plan.lessonsFor(sel, mask).map(l => ({ lesson: l, parts: plan.partsOf(l, sel), change: null }));
@@ -985,7 +992,7 @@ function buildGrid(plan, sel, mask, subWeek, opts) {
   const colors = classColorMap(plan, sel, mask);
   const dayCount = Math.max(5, (lessons.length ? Math.max(...lessons.map(l => l.day)) : 4) + 1);
   const duties = all.filter(x => x.lesson.kind === "duty");
-  const pauses = [...new Set(duties.map(x => x.lesson.start))];
+  const pauses = [...new Set(duties.map(x => dutySlot(x.lesson.start)))];
   const gapH = 18, labelW = 34;
   const headerH = subWeek === null ? 26 : 40;
   const rowH = opts.rowH;
@@ -1028,11 +1035,21 @@ function buildGrid(plan, sel, mask, subWeek, opts) {
     const badge = subWeek === null && plan.rhythmBadge(d) ? " (" + plan.rhythmBadge(d) + ")" : "";
     let chText = "";
     if (ch) { const reason = ch.reason || CHANGE_LABEL[ch.kind]; chText = ch.newTeacherIDs.length ? " – " + reason + ": " + ch.newTeacherIDs.map(x => plan.name(x)).join(" ") : " – " + reason; }
-    const bar = el("div", "duty", (d.start === 0 ? "Aufsicht vor Unterricht " : "Aufsicht ") + rooms + badge + chText);
+    const slot = dutySlot(d.start);
+    // Geteilte Mittagspause: 1. und 2. Aufsicht am selben Tag nebeneinander
+    const shareSlot = duties.some(o => o.lesson.id !== d.id && o.lesson.day === d.day && dutySlot(o.lesson.start) === slot);
+    const half = d.start === 7 ? 1 : 0;
+    const bar = el("div", "duty", dutyTitle(d.start) + " " + rooms + badge + chText);
     bar.style.background = ch ? "rgba(255,59,48,.85)" : "rgba(255,149,0,.85)";
-    bar.style.left = `calc(${colX(d.day)} + 4px)`; bar.style.width = `calc(${colW(1)} - 8px)`;
-    bar.style.top = (top(d.start + 1) - gapH + 1.5) + "px";
-    bar.title = d.start === 0 ? "Aufsicht vor der 1. Stunde" : "Aufsicht in der Pause nach der " + d.start + ". Stunde";
+    if (shareSlot) {
+      bar.style.left = `calc(${colX(d.day)} + 4px + (${colW(1)} - 8px) / 2 * ${half} + ${half * 2}px)`;
+      bar.style.width = `calc((${colW(1)} - 8px) / 2 - 2px)`;
+    } else {
+      bar.style.left = `calc(${colX(d.day)} + 4px)`; bar.style.width = `calc(${colW(1)} - 8px)`;
+    }
+    bar.style.top = (top(slot + 1) - gapH + 1.5) + "px";
+    bar.title = dutyHelp(d.start);
+    if (opts.interactive) { bar.style.cursor = "pointer"; bar.onclick = ev => { ev.stopPropagation(); showDutyDetail(d, ch, bar); }; }
     g.appendChild(bar);
   }
   // Stunden
@@ -1156,6 +1173,39 @@ function showDetail(pl, anchor) {
   let y = Math.min(Math.max(8, r.top), vh - ph - 8);
   pop.style.left = x + "px"; pop.style.top = Math.max(8, y) + "px";
 }
+function placePopover(anchor) {
+  const pop = $("popover");
+  pop.style.display = "block"; $("backdrop").style.display = "block";
+  const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  let x = r.right + 8; if (x + pw > vw - 8) x = r.left - pw - 8; if (x < 8) x = Math.max(8, Math.min(vw - pw - 8, r.left));
+  let y = Math.min(Math.max(8, r.bottom + 6), vh - ph - 8);
+  pop.style.left = x + "px"; pop.style.top = Math.max(8, y) + "px";
+}
+function showDutyDetail(duty, change, anchor) {
+  const plan = S.plan;
+  const pop = $("popover"); pop.innerHTML = "";
+  const close = el("button", "close", "✕"); close.onclick = closePopover; close.setAttribute("aria-label", "Schließen"); pop.appendChild(close);
+  pop.appendChild(el("h3", null, DAY_NAMES[Math.min(duty.day, 6)] + ": " + dutyTitle(duty.start)));
+  pop.appendChild(el("div", "muted", dutyHelp(duty.start)));
+  const r = plan.rhythmText(duty); if (r) pop.appendChild(el("div", "muted", r));
+  const chips = (ids, persp) => {
+    const box = el("div", "chips");
+    for (const id of ids) { const b = el("button", null, plan.name(id)); b.onclick = () => jump({ perspective: persp, id }); box.appendChild(b); }
+    return box;
+  };
+  const labeled = (label, content) => { const d = el("div", "lab"); d.appendChild(el("span", null, label)); d.appendChild(content); return d; };
+  const p = duty.parts[0];
+  if (p && p.roomIDs.length) pop.appendChild(labeled("Ort", chips(p.roomIDs, "rooms")));
+  if (p && p.teacherIDs.length) pop.appendChild(labeled("Lehrkraft", chips(p.teacherIDs, "teachers")));
+  if (change) {
+    pop.appendChild(el("hr"));
+    const l = el("div", "chgline", "Planänderung: " + (change.reason || CHANGE_LABEL[change.kind]) + " am " + shortDate(change.date));
+    l.style.color = change.kind === "cancelled" ? "#d32f2f" : "#e08a00"; pop.appendChild(l);
+    if (change.newTeacherIDs.length) pop.appendChild(labeled("Vertretung", chips(change.newTeacherIDs, "teachers")));
+    if (change.text) { const t = el("div", null, change.text); t.style.fontStyle = "italic"; pop.appendChild(t); }
+  }
+  placePopover(anchor);
+}
 function closePopover() { $("popover").style.display = "none"; $("backdrop").style.display = "none"; }
 
 // ---------- Drucken ----------
@@ -1209,8 +1259,6 @@ $("prevWeek").onclick = () => shiftWeek(-1);
 $("nextWeek").onclick = () => shiftWeek(1);
 $("todayBtn").onclick = () => { const cur = S.plan.weekIndex(todayDay()); if (cur !== null) setWeekFilter({ t: "w", n: cur + 1 }); };
 $("weekSelect").onchange = e => { const v = e.target.value; setWeekFilter(v[0] === "w" ? { t: "w", n: +v.slice(1) } : { t: v }); };
-$("printBtn").onclick = () => { if (S.selection) printPages([S.selection]); };
-$("printAllBtn").onclick = () => { printPages(S.plan.items(S.perspective).map(i => ({ perspective: S.perspective, id: i.id }))); };
 $("sidebarToggle").onclick = () => $("main").classList.toggle("showSidebar");
 $("search").oninput = e => { S.search = e.target.value; renderSidebar(false); };
 document.querySelectorAll("#perspSeg button").forEach(b => b.onclick = () => { S.perspective = b.dataset.p; S.search = ""; $("search").value = ""; renderSidebar(true); });
