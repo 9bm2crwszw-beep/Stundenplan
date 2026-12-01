@@ -30,14 +30,17 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
-body { display: flex; flex-direction: column; overflow: hidden; }
+body { display: flex; flex-direction: column; overflow: hidden; padding-top: var(--topbar-h, 51px); }
 button, select, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
 /* Kopfzeile */
+/* Oben fixiert mit deckendem Hintergrund: iOS/iPadOS 26 übernimmt dann dessen Farbe für die Statusleiste,
+   statt den oberen Rand unscharf zu überblenden. */
 #topbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 35;
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top));
+  padding: 8px 12px;
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
 #topbar .appname { font-weight: 700; font-size: 15px; margin-right: 4px; white-space: nowrap; }
@@ -1231,6 +1234,13 @@ window.addEventListener("dragenter", e => { if (e.dataTransfer?.types?.includes(
 window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropzone").style.display = "none"; } });
 window.addEventListener("dragover", e => e.preventDefault());
 window.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; $("dropzone").style.display = "none"; const f = e.dataTransfer?.files?.[0]; if (f) openFile(f); });
+
+// Höhe der fixierten Kopfzeile als Abstand für den Inhalt
+(function topbarSpace() {
+  const set = () => document.documentElement.style.setProperty("--topbar-h", $("topbar").offsetHeight + "px");
+  set();
+  try { new ResizeObserver(set).observe($("topbar")); } catch (e) { window.addEventListener("resize", set); }
+})();
 
 // App-Symbol (für „Zum Home-Bildschirm“) zur Laufzeit zeichnen
 (function makeIcon() {
