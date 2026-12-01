@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LUSD-Viewer</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LUSD-Viewer">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f6f8">
+<link id="touchIcon" rel="apple-touch-icon" href="">
+<link id="favIcon" rel="icon" href="">
+<style>
+:root {
+  --bg: #f6f6f8; --panel: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --faint: #a1a1a6;
+  --line: rgba(0,0,0,.12); --stripe: rgba(0,0,0,.035); --accent: #0a64d6; --accent-soft: rgba(10,100,214,.12);
+  --sel: #0a64d6; --sel-text: #fff; --chip: rgba(0,0,0,.06);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --bg: #1c1c1e; --panel: #232325; --text: #f2f2f7; --muted: #a1a1a6; --faint: #6e6e73;
+    --line: rgba(255,255,255,.14); --stripe: rgba(255,255,255,.04); --accent: #4c9bff; --accent-soft: rgba(76,155,255,.18);
+    --sel: #2f7de1; --chip: rgba(255,255,255,.1);
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+body { display: flex; flex-direction: column; overflow: hidden; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+/* Kopfzeile */
+#topbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top));
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+#topbar .appname { font-weight: 700; font-size: 15px; margin-right: 4px; white-space: nowrap; }
+#topbar .file { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 60px; }
+#topbar .spacer { flex: 0 0 0; }
+.btn {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
+  padding: 6px 10px; font-size: 14px; line-height: 1.2; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  min-height: 34px;
+}
+.btn:hover:not(:disabled) { background: var(--chip); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.on, .btn.on:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.icon { padding: 6px 9px; }
+select.btn { padding-right: 8px; max-width: 210px; }
+.group { display: inline-flex; gap: 4px; align-items: center; }
+
+/* Hauptbereich */
+#main { flex: 1; display: flex; min-height: 0; position: relative; }
+#sidebar {
+  width: 250px; flex: none; display: flex; flex-direction: column; background: var(--panel);
+  border-right: 1px solid var(--line); min-height: 0;
+}
+.seg { display: flex; margin: 10px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 6px 4px; font-size: 13px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: #fff; }
+#search {
+  margin: 0 10px 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); font-size: 15px;
+}
+#list { flex: 1; overflow-y: auto; padding: 0 6px; -webkit-overflow-scrolling: touch; }
+#list .item { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+#list .item .l { font-weight: 600; font-size: 14px; }
+#list .item .d { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#list .item.sel { background: var(--sel); color: var(--sel-text); }
+#list .item.sel .d { color: rgba(255,255,255,.85); }
+#count { font-size: 12px; color: var(--muted); text-align: center; padding: 6px 0 10px; }
+
+#content { flex: 1; overflow: auto; min-width: 0; -webkit-overflow-scrolling: touch; }
+#planhead { padding: 12px 16px 6px; }
+#planhead h1 { margin: 0; font-size: 21px; }
+#planhead .sub { color: var(--muted); margin-top: 2px; font-size: 14px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 11px; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legend span.click { cursor: pointer; text-decoration: underline dotted; }
+.legend i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+#gridwrap { padding: 4px 12px 16px; min-width: 640px; }
+
+/* Wochenraster */
+.grid { position: relative; width: 100%; font-size: 11px; }
+.grid .dayhead {
+  position: absolute; top: 0; text-align: center; font-weight: 600; font-size: 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+}
+.grid .absent { font-size: 9px; font-weight: 600; color: #fff; background: rgba(220,40,40,.85); border-radius: 8px; padding: 0 5px; }
+.grid .row { position: absolute; left: 0; right: 0; }
+.grid .plabel { position: absolute; left: 0; width: 34px; display: flex; align-items: center; justify-content: center;
+  font-weight: 600; font-size: 12px; color: var(--muted); }
+.grid .vline { position: absolute; width: 1px; background: var(--line); }
+.grid .pause { position: absolute; left: 0; right: 0; background: rgba(255,149,0,.07); }
+.grid .duty {
+  position: absolute; height: 15px; border-radius: 8px; color: #fff; font-size: 9px; font-weight: 600;
+  padding: 0 6px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2;
+}
+.card {
+  position: absolute; border-radius: 5px; padding: 3px 4px; overflow: hidden; line-height: 1.25;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.card.click { cursor: pointer; }
+.card.click:hover { filter: brightness(1.04); box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+.card div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .top { display: flex; align-items: baseline; gap: 4px; }
+.card .subj { font-weight: 700; font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card .ttl { font-weight: 600; font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card .badge { font-size: 9px; font-weight: 700; padding: 0 3px; border-radius: 6px; background: rgba(0,0,0,.12); flex: none; }
+.card .names { font-size: 11px; }
+.card .more { font-size: 10px; }
+.card .note { font-size: 9px; color: var(--muted); }
+.card .chg { font-size: 10px; font-weight: 700; color: #fff; padding: 0 4px; border-radius: 3px; align-self: flex-start; max-width: 100%; }
+.card .chgtext { font-size: 9px; font-style: italic; color: var(--muted); }
+.card .strike { text-decoration: line-through; }
+
+/* Detail-Fenster */
+#popover {
+  position: fixed; z-index: 50; width: 340px; max-width: calc(100vw - 16px); max-height: min(520px, calc(100vh - 16px));
+  overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.25); padding: 14px; display: none;
+}
+#popover h3 { margin: 0; font-size: 16px; }
+#popover .muted { color: var(--muted); font-size: 13px; }
+#popover .chgline { font-weight: 600; font-size: 13px; margin-top: 4px; }
+#popover hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+#popover .part { margin-bottom: 10px; }
+#popover .part .s { font-weight: 600; margin-bottom: 4px; }
+#popover .lab { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+#popover .lab > span { width: 64px; flex: none; font-size: 12px; color: var(--muted); }
+#popover .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+#popover .chips button { border: 1px solid var(--line); background: var(--chip); border-radius: 6px; padding: 3px 8px; font-size: 13px; }
+#popover .close { position: absolute; top: 8px; right: 8px; border: 0; background: transparent; font-size: 18px; color: var(--muted); }
+#backdrop { position: fixed; inset: 0; z-index: 40; display: none; }
+#toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70;
+  max-width: min(560px, calc(100vw - 24px)); background: #1d1d1f; color: #fff; border-radius: 12px; padding: 12px 40px 12px 16px;
+  font-size: 14px; line-height: 1.45; box-shadow: 0 8px 30px rgba(0,0,0,.3); display: none; }
+#toast button { position: absolute; top: 6px; right: 8px; border: 0; background: transparent; color: #fff; font-size: 17px; }
+.modeLong { margin-left: -6px; }
+@media (max-width: 1000px) { .modeLong { display: none; } }
+
+/* Startseite */
+#welcome { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 30px; }
+#welcome .box { max-width: 560px; text-align: center; }
+#welcome h1 { font-size: 30px; margin: 10px 0 6px; }
+#welcome p { color: var(--muted); line-height: 1.5; }
+#welcome .tips { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-top: 22px; font-size: 14px; line-height: 1.5; }
+#welcome .tips b { display: block; margin-top: 6px; }
+#welcome .err { color: #c62828; font-weight: 600; }
+#dropzone { position: fixed; inset: 0; background: var(--accent-soft); border: 3px dashed var(--accent); z-index: 60; display: none;
+  align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: var(--accent); }
+
+#sidebarToggle { display: none; }
+@media (max-width: 900px) {
+  #sidebarToggle { display: inline-flex; }
+  #sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 30; box-shadow: 4px 0 20px rgba(0,0,0,.2); transform: translateX(-105%); transition: transform .2s; }
+  #main.showSidebar #sidebar { transform: none; }
+  #topbar .file { display: none; }
+}
+@media (max-width: 1000px) {
+  .hideNarrow { display: none !important; }
+}
+
+/* Druck */
+#printArea { display: none; }
+@page { size: A4 landscape; margin: 10mm; }
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; color: #000; }
+  :root { --text: #000; --muted: #555; --line: rgba(0,0,0,.2); --stripe: rgba(0,0,0,.035); --panel: #fff; }
+  body > *:not(#printArea) { display: none !important; }
+  #printArea { display: block; }
+  .page { page-break-after: always; break-after: page; width: 100%; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  .page .ph { display: flex; align-items: baseline; gap: 8px; }
+  .page .ph h2 { margin: 0; font-size: 18px; }
+  .page .ph .w { font-size: 13px; color: #555; }
+  .page .ph .t { margin-left: auto; font-size: 9px; color: #555; }
+  .page .sub { font-size: 10px; color: #555; }
+  .page .pf { display: flex; justify-content: space-between; font-size: 8px; color: #555; margin-top: 4px; }
+  .card, .duty, .absent, .chg, .legend i, .pause, .row { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+
+<header id="topbar">
+  <button id="sidebarToggle" class="btn icon" title="Liste ein-/ausblenden" aria-label="Liste">☰</button>
+  <span class="appname">LUSD-Viewer</span>
+  <span class="file" id="fileLabel"></span>
+  <span class="spacer"></span>
+  <span class="group" id="planTools" hidden>
+    <button id="backBtn" class="btn icon" title="Zurück zum vorherigen Plan" aria-label="Zurück">‹</button>
+    <button id="modeBtn" class="btn" title="Zwischen Stundenplan und Vertretungsplan wechseln">Stundenplan</button>
+    <button id="prevWeek" class="btn icon" title="Vorherige Woche" aria-label="Vorherige Woche">◀</button>
+    <select id="weekSelect" class="btn" title="Nur Unterricht einer bestimmten Kalenderwoche anzeigen"></select>
+    <button id="nextWeek" class="btn icon" title="Nächste Woche" aria-label="Nächste Woche">▶</button>
+    <button id="todayBtn" class="btn hideNarrow" title="Diese Woche anzeigen">Heute</button>
+    <button id="printBtn" class="btn icon" title="Drucken / als PDF sichern" aria-label="Drucken">🖨</button>
+    <button id="printAllBtn" class="btn hideNarrow" title="Alle Pläne der Liste drucken / als PDF sichern">Alle 🖨</button>
+  </span>
+  <button id="openBtn" class="btn icon" title="Stundenplan (.lsp) öffnen" aria-label="Öffnen">📂</button>
+  <input id="fileInput" type="file" accept=".lsp,application/octet-stream" hidden>
+</header>
+
+<div id="welcome">
+  <div class="box">
+    <div style="font-size:60px">📅</div>
+    <h1>LUSD-Viewer</h1>
+    <p>Stundenpläne des LUSD-Planers (.lsp) ansehen, durchsuchen und drucken – auf iPad, Mac, Windows und Android.</p>
+    <p id="welcomeError" class="err" hidden></p>
+    <button class="btn primary" id="openBtn2" style="font-size:17px;padding:10px 18px">📂 Stundenplan öffnen …</button>
+    <p id="lastHint" hidden></p>
+    <div class="tips">
+      <b>Plan öffnen</b>
+      Auf dem iPad öffnet sich die Dateien-App: Dort unter „OneDrive“ bzw. „SharePoint“ (oder „Downloads“) die .lsp-Datei wählen.
+      Am Computer kann die Datei auch einfach in dieses Fenster gezogen werden.
+      <b>Datenschutz</b>
+      Die Datei wird nur hier im Browser gelesen und nicht hochgeladen. Der zuletzt geöffnete Plan wird auf diesem Gerät gemerkt.
+      <b>Wie eine App nutzen (iPad)</b>
+      In Safari auf „Teilen“ → „Zum Home-Bildschirm“ tippen.
+    </div>
+  </div>
+</div>
+
+<div id="main" hidden>
+  <aside id="sidebar">
+    <div class="seg" id="perspSeg">
+      <button data-p="classes" class="on">Klassen</button>
+      <button data-p="teachers">Lehrkräfte</button>
+      <button data-p="rooms">Räume</button>
+    </div>
+    <input id="search" type="search" placeholder="Suchen" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div id="list"></div>
+    <div id="count"></div>
+  </aside>
+  <section id="content">
+    <div id="planhead"></div>
+    <div id="gridwrap"></div>
+  </section>
+</div>
+
+<div id="backdrop"></div>
+<div id="toast" role="status"><span id="toastText"></span><button id="toastClose" aria-label="Schließen">✕</button></div>
+<div id="popover"></div>
+<div id="dropzone">.lsp-Datei hier ablegen</div>
+<div id="printArea"></div>
+
+<!-- ===================== Parser und Datenmodell (aus dem Swift-Code übertragen) ===================== -->
+<script id="core">
+"use strict";
+const NIL = 0xFFFFFFFF;
+const DAY_ANCHOR_NO = 162106;                       // Tag 162106 = Fr 30.10.2026
+const DAY_ANCHOR = Date.UTC(2026, 9, 30) / 864e5;   // als Tageszahl seit 1.1.1970
+const CP1252 = new TextDecoder("windows-1252");
+const UTF8 = new TextEncoder();
+const collator = new Intl.Collator("de", { numeric: true, sensitivity: "base" });
+const DAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+
+class LSPError extends Error {}
+
+class Reader {
+  constructor(bytes, pos = 0) { this.b = bytes; this.pos = pos; }
+  get remaining() { return this.b.length - this.pos; }
+  need(n) { if (n < 0 || this.pos + n > this.b.length) throw new LSPError("Die Datei endet unerwartet."); }
+  u8() { this.need(1); return this.b[this.pos++]; }
+  u16() { this.need(2); const p = this.pos; this.pos += 2; return this.b[p] | (this.b[p + 1] << 8); }
+  u32() {
+    this.need(4); const p = this.pos; this.pos += 4;
+    return (this.b[p] | (this.b[p + 1] << 8) | (this.b[p + 2] << 16) | (this.b[p + 3] << 24)) >>> 0;
+  }
+  skip(n) { this.need(n); this.pos += n; }
+  ansi() { const n = this.u16(); this.need(n); const s = CP1252.decode(this.b.subarray(this.pos, this.pos + n)); this.pos += n; return s; }
+  wide() {
+    const n = this.u32(); this.need(2 * n);
+    let s = "";
+    for (let i = 0; i < n; i += 4096) {
+      const units = [];
+      for (let k = i; k < Math.min(n, i + 4096); k++) units.push(this.b[this.pos + 2 * k] | (this.b[this.pos + 2 * k + 1] << 8));
+      s += String.fromCharCode.apply(null, units);
+    }
+    this.pos += 2 * n;
+    return s;
+  }
+}
+const attempt = (fn, dflt) => { try { return fn(); } catch (e) { return dflt; } };
+const kindOf = id => id >>> 24;
+const bit = i => (1 << i) >>> 0;
+const hasBit = (m, i) => ((m >>> i) & 1) === 1;
+const popcount = m => { let c = 0; for (let i = 0; i < 32; i++) if (hasBit(m, i)) c++; return c; };
+const sameIDs = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const uniq = a => a.filter((x, i) => a.indexOf(x) === i);
+
+// --- Datum als Tageszahl (UTC, Tage seit 1.1.1970) ---
+const epochDay = (y, m0, d) => Date.UTC(y, m0, d) / 864e5;
+const weekdayOf = d => ((d + 3) % 7 + 7) % 7;  // 0 = Montag
+function isoWeek(d) {
+  const thu = d - weekdayOf(d) + 3;
+  const y = new Date(thu * 864e5).getUTCFullYear();
+  return Math.floor((thu - epochDay(y, 0, 1)) / 7) + 1;
+}
+function shortDate(d) {
+  const x = new Date(d * 864e5);
+  return String(x.getUTCDate()).padStart(2, "0") + "." + String(x.getUTCMonth() + 1).padStart(2, "0") + ".";
+}
+function todayDay() { const n = new Date(); return epochDay(n.getFullYear(), n.getMonth(), n.getDate()); }
+function dateFromDayNumber(n) {
+  if (!(n > 100000 && n < 300000)) return null;
+  return DAY_ANCHOR + (n - DAY_ANCHOR_NO);
+}
+
+const CHANGE_LABEL = { cancelled: "Entfall", substitution: "Vertretung", roomChange: "Raumänderung", extra: "Zusatzunterricht",
+  moved: "Verlegung", event: "Sondertermin", note: "Planänderung" };
+
+function partContains(p, id, persp) {
+  if (persp === "classes") return p.classIDs.includes(id);
+  if (persp === "teachers") return p.teacherIDs.includes(id);
+  return p.roomIDs.includes(id);
+}
+function emptyPart() { return { subjectID: null, classIDs: [], teacherIDs: [], roomIDs: [] }; }
+function changeWeekday(c) { return weekdayOf(c.date); }
+function changeReplaced(c, p) {
+  const q = { ...p };
+  if (c.newTeacherIDs.length) {
+    q.teacherIDs = c.addsTeacher ? p.teacherIDs.concat(c.newTeacherIDs.filter(x => !p.teacherIDs.includes(x))) : c.newTeacherIDs.slice();
+  }
+  if (c.newRoomIDs.length) q.roomIDs = c.newRoomIDs.slice();
+  return q;
+}
+function changeAffects(c, p) { return c.originalParts.some(o => o.subjectID === p.subjectID && sameIDs(o.classIDs, p.classIDs)); }
+function absencePeriodText(a) {
+  if ((a.blocks & 0x1F) === 0x1F || a.blocks === 0) return "ganztägig";
+  const ps = [];
+  for (let k = 0; k < 8; k++) if (hasBit(a.blocks, k)) ps.push(2 * k + 1, 2 * k + 2);
+  if (!ps.length) return "";
+  return Math.min(...ps) + ".–" + Math.max(...ps) + ". Std.";
+}
+
+class Plan {
+  constructor() {
+    this.title = ""; this.schoolNumber = ""; this.timestamp = ""; this.cycleMasks = [];
+    this.startYear = 0; this.startMonth = 8;
+    this.teachers = new Map(); this.classes = new Map(); this.rooms = new Map(); this.subjects = new Map();
+    this.lessons = []; this.changes = []; this.absences = [];
+    this.allWeeksMask = 0; this.changesByWeek = new Map(); this.lessonsByObject = new Map();
+  }
+
+  buildIndex() {
+    const idx = new Map();
+    for (const l of this.lessons) {
+      const ids = new Set();
+      for (const p of l.parts) { p.classIDs.forEach(x => ids.add(x)); p.teacherIDs.forEach(x => ids.add(x)); p.roomIDs.forEach(x => ids.add(x)); }
+      for (const i of ids) { if (!idx.has(i)) idx.set(i, []); idx.get(i).push(l); }
+    }
+    this.lessonsByObject = idx;
+    this.allWeeksMask = this.lessons.reduce((m, l) => (m | l.weeks) >>> 0, 0);
+    const cw = new Map();
+    for (const c of this.changes) {
+      const w = this.weekIndex(c.date);
+      if (w !== null) { if (!cw.has(w)) cw.set(w, []); cw.get(w).push(c); }
+    }
+    this.changesByWeek = cw;
+  }
+
+  // --- Kalenderwochen: Bit 0 = Woche, in der der 1. des Startmonats liegt ---
+  get baseMonday() {
+    if (!(this.startYear > 2000 && this.startMonth >= 1 && this.startMonth <= 12)) return null;
+    const first = epochDay(this.startYear, this.startMonth - 1, 1);
+    return first - weekdayOf(first);
+  }
+  weekStart(i) { const b = this.baseMonday; return b === null ? null : b + 7 * i; }
+  calendarWeek(i) { const s = this.weekStart(i); return s === null ? null : isoWeek(s); }
+  weekIndex(d) {
+    const b = this.baseMonday; if (b === null) return null;
+    const days = d - b; if (days < 0) return null;
+    const i = Math.floor(days / 7); return i < 32 ? i : null;
+  }
+  weekTitle(i) {
+    const kw = this.calendarWeek(i), mo = this.weekStart(i);
+    if (kw === null) return "Woche " + (i + 1);
+    return "KW " + kw + " (" + shortDate(mo) + "–" + shortDate(mo + 4) + ")";
+  }
+  get numberOfWeeks() { let n = 0; for (let i = 0; i < 32; i++) if (hasBit(this.allWeeksMask, i)) n = i + 1; return n; }
+  get periodRange() {
+    const ls = this.lessons.filter(l => l.kind === "lesson");
+    const lo = Math.max(0, Math.min(ls.length ? Math.min(...ls.map(l => l.start)) : 1, 1));
+    const hi = Math.max(ls.length ? Math.max(...ls.map(l => l.end)) : 10, lo);
+    return { lo, hi, count: hi - lo + 1 };
+  }
+  changeCount(w) { return (this.changesByWeek.get(w) || []).length; }
+
+  // --- Namen ---
+  name(id) {
+    const t = this.teachers.get(id); if (t) return t.short;
+    const c = this.classes.get(id); if (c) return c.short;
+    const r = this.rooms.get(id); if (r) return r.short;
+    const s = this.subjects.get(id); if (s) return s.short;
+    return "?";
+  }
+  fullName(t) {
+    const n = [t.firstName, t.lastName].filter(Boolean).join(" ");
+    return n || t.display || t.short;
+  }
+  title_(sel) {
+    if (sel.perspective === "classes") return "Klasse " + (this.classes.get(sel.id)?.short ?? "?");
+    if (sel.perspective === "teachers") { const t = this.teachers.get(sel.id); return t ? this.fullName(t) + " (" + t.short + ")" : "?"; }
+    const r = this.rooms.get(sel.id); if (!r) return "?";
+    return !r.long || r.long === r.short ? "Raum " + r.short : "Raum " + r.short + " – " + r.long;
+  }
+  subtitle(sel) {
+    if (sel.perspective !== "classes") return null;
+    const c = this.classes.get(sel.id); if (!c) return null;
+    const ct = c.classTeacherIDs.map(id => this.teachers.get(id)).filter(Boolean).map(t => this.fullName(t));
+    const s = [];
+    if (c.long && c.long !== c.short) s.push(c.long);
+    if (ct.length) s.push("Klassenlehrer(in): " + ct.join(", "));
+    return s.length ? s.join(" · ") : null;
+  }
+  items(persp) {
+    const has = id => this.lessonsByObject.has(id);
+    let out;
+    if (persp === "classes") out = [...this.classes.values()].filter(c => has(c.id)).map(c => ({ id: c.id, label: c.short, detail: c.long === c.short ? "" : c.long }));
+    else if (persp === "teachers") out = [...this.teachers.values()].filter(t => has(t.id)).map(t => ({ id: t.id, label: t.short, detail: this.fullName(t) }));
+    else out = [...this.rooms.values()].filter(r => has(r.id)).map(r => ({ id: r.id, label: r.short, detail: r.long === r.short ? "" : r.long }));
+    return out.sort((a, b) => collator.compare(a.label, b.label));
+  }
+
+  // --- Stunden ---
+  lessonsFor(sel, weekMask) {
+    const base = this.lessonsByObject.get(sel.id) || [];
+    if (weekMask === null || weekMask === undefined) return base;
+    return base.filter(l => ((l.weeks & weekMask) >>> 0) !== 0 || l.weeks === 0);
+  }
+  partsOf(lesson, sel) { return lesson.parts.filter(p => partContains(p, sel.id, sel.perspective)); }
+
+  rhythmBadge(l) { return { weekly: null, a: "A", b: "B", biweekly: "2wö", block: "Block" }[l.rhythm] ?? null; }
+  rhythmText(l) {
+    switch (l.rhythm) {
+      case "a": return "2-wöchentlich, A-Woche (ungerade Kalenderwochen)";
+      case "b": return "2-wöchentlich, B-Woche (gerade Kalenderwochen)";
+      case "biweekly": return "2-wöchentlich";
+      case "block": return "Block: nur in KW " + this.compactWeeks(l.weeks);
+      default: return null;
+    }
+  }
+  compactWeeks(mask) {
+    const parts = []; let i = 0;
+    while (i < 32) {
+      if (hasBit(mask, i)) {
+        let j = i; while (j + 1 < 32 && hasBit(mask, j + 1)) j++;
+        const a = this.calendarWeek(i) ?? i + 1, b = this.calendarWeek(j) ?? j + 1;
+        parts.push(i === j ? String(a) : a + "–" + b); i = j + 1;
+      } else i++;
+    }
+    return parts.join(", ");
+  }
+
+  // --- Vertretungsplan ---
+  involves(c, sel) {
+    if (c.originalParts.some(p => partContains(p, sel.id, sel.perspective))) return true;
+    if (c.kind === "event") return partContains(c.members, sel.id, sel.perspective);
+    if (sel.perspective === "teachers") return c.newTeacherIDs.includes(sel.id);
+    if (sel.perspective === "rooms") return c.newRoomIDs.includes(sel.id);
+    return false;
+  }
+  displayParts(c, sel) {
+    if (c.kind === "event") return [c.members];
+    const mine = c.originalParts.filter(p => partContains(p, sel.id, sel.perspective));
+    if (mine.length) return mine;
+    const affected = c.originalParts.filter(p => partContains(changeReplaced(c, p), sel.id, sel.perspective));
+    return affected.length ? affected : c.originalParts;
+  }
+  substitutionItems(sel, w) {
+    const regular = this.lessonsFor(sel, bit(w));
+    const rel = (this.changesByWeek.get(w) || []).filter(c => this.involves(c, sel));
+    const out = [];
+    for (const l of regular) {
+      const own = this.partsOf(l, sel);
+      const i = rel.findIndex(c => c.placementID === l.id && changeWeekday(c) === l.day && c.start <= l.end && c.end >= l.start
+        && (own.some(p => changeAffects(c, p)) || l.kind === "duty"));
+      if (i >= 0) { const c = rel.splice(i, 1)[0]; out.push({ lesson: l, parts: own, change: c }); }
+      else out.push({ lesson: l, parts: own, change: null });
+    }
+    for (const c of rel) {
+      const ps = this.displayParts(c, sel);
+      const l = { id: c.id, day: changeWeekday(c), start: c.start, end: c.end, weeks: 0, rhythm: "weekly",
+        kind: c.kind === "event" ? "event" : "lesson", title: c.kind === "event" ? c.text : null, parts: ps };
+      out.push({ lesson: l, parts: ps, change: c });
+    }
+    return out;
+  }
+  absencesFor(sel, w) { return this.absences.filter(a => a.refID === sel.id && this.weekIndex(a.date) === w); }
+}
+
+function parseLSP(bytes) {
+  if (bytes.length <= 0x60) throw new LSPError("Die Datei ist zu kurz für einen LUSD-Planer-Stundenplan.");
+  const plan = new Plan();
+  const h = new Reader(bytes, 0x0C);
+  plan.startYear = h.u32();
+  plan.startMonth = h.u32();
+  const r = new Reader(bytes, 0x1C);
+  for (let i = 0; i < 9; i++) plan.cycleMasks.push(r.u32());
+  plan.title = r.ansi();
+  plan.schoolNumber = r.ansi();
+  r.ansi(); r.ansi();
+  plan.timestamp = r.ansi();
+  r.ansi(); // GUID
+
+  // Rohdatensätze
+  const bodies = new Map(); const order = [];
+  while (r.remaining >= 8) {
+    const id = r.u32();
+    if (id === NIL) break;
+    const deleted = r.u8(), marker = r.u8(), len = r.u16();
+    if (marker !== 0xF0 || r.remaining < len + 9) break;
+    const body = bytes.subarray(r.pos, r.pos + len);
+    r.skip(len + 9);
+    if (deleted === 0) { if (!bodies.has(id)) order.push(id); bodies.set(id, body); }
+  }
+  if (!order.length) throw new LSPError("In der Datei wurden keine Stundenplandaten gefunden.");
+
+  const courses = new Map(), courseTeachers = new Map(), couplingName = new Map(), couplingCourses = new Map();
+  const blockName = new Map(), blockMembers = new Map(), placementRooms = new Map(), placementTeachers = new Map(), duties = new Map();
+  const placements = [], rawAbsences = [], rawChanges = [], rawEvents = [];
+  const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+
+  for (const id of order) {
+    const body = bodies.get(id);
+    const b = new Reader(body);
+    try {
+      switch (kindOf(id)) {
+        case 0x00: {
+          const short = b.ansi(), first = b.wide(), last = b.wide();
+          const disp = attempt(() => b.ansi(), "");
+          plan.teachers.set(id, { id, short, firstName: first, lastName: last, display: disp });
+          break;
+        }
+        case 0x01: {
+          const short = b.ansi(), long = b.ansi();
+          const cts = [];
+          if (attempt(() => { b.skip(8); return true; }, false)) {
+            const n = attempt(() => b.u8(), null);
+            if (n !== null) for (let i = 0; i < n; i++) { const t = attempt(() => b.u32(), null); if (t !== null) cts.push(t); }
+          }
+          plan.classes.set(id, { id, short, long, classTeacherIDs: cts });
+          break;
+        }
+        case 0x02: { const short = b.ansi(); const long = attempt(() => b.ansi(), short); plan.subjects.set(id, { id, short, long }); break; }
+        case 0x03: { const short = b.ansi(); const long = attempt(() => b.ansi(), ""); plan.rooms.set(id, { id, short, long }); break; }
+        case 0x04: { const k = b.u32(), t = b.u32(), s = b.u32(), rm = b.u32(); courses.set(id, { classID: k, teacherID: t, subjectID: s, roomID: rm }); break; }
+        case 0x05: { const code = b.u32(), weeks = b.u32(), item = b.u32(); placements.push({ id, code, weeks, item }); break; }
+        case 0x06: { const c = b.u32(), p = b.u32(), room = b.u32(); push(placementRooms, p, { course: c, room }); break; }
+        case 0x07: couplingName.set(id, b.ansi()); break;
+        case 0x08: { const k = b.u32(), c = b.u32(); push(couplingCourses, k, c); break; }
+        case 0x09: blockName.set(id, b.ansi()); break;
+        case 0x0A: { const s = b.u32(), m = b.u32(); push(blockMembers, s, m); break; }
+        case 0x0C: { const c = b.u32(), t = b.u32(); push(courseTeachers, c, t); break; }
+        case 0x0F: { const p = b.u32(), t = b.u32(); push(placementTeachers, p, t); break; }
+        case 0x10: { const t = b.u32(), rm = b.u32(); duties.set(id, { teacher: t, room: rm }); break; }
+        case 0x20: { const ref = b.u32(), day = b.u32(); b.u32(); const blocks = b.u32(); rawAbsences.push({ ref, day, blocks }); break; }
+        case 0x21: rawChanges.push({ id, body }); break;
+        case 0x22: rawEvents.push({ id, body }); break;
+      }
+    } catch (e) { /* einzelner fehlerhafter Datensatz: überspringen */ }
+  }
+
+  function makePart(courseID, placementID) {
+    const rooms = placementID !== null ? (placementRooms.get(placementID) || []) : [];
+    const extra = placementID !== null ? (placementTeachers.get(placementID) || []) : [];
+    const c = courses.get(courseID); if (!c) return null;
+    const t = [];
+    if (plan.teachers.has(c.teacherID)) t.push(c.teacherID);
+    for (const x of courseTeachers.get(courseID) || []) if (plan.teachers.has(x) && !t.includes(x)) t.push(x);
+    for (const x of extra) if (plan.teachers.has(x) && !t.includes(x)) t.push(x);
+    let rr = rooms.filter(x => x.course === courseID || x.course === NIL).map(x => x.room).filter(x => plan.rooms.has(x));
+    if (!rr.length && plan.rooms.has(c.roomID)) rr = [c.roomID];
+    return { subjectID: plan.subjects.has(c.subjectID) ? c.subjectID : null,
+      classIDs: plan.classes.has(c.classID) ? [c.classID] : [], teacherIDs: t, roomIDs: uniq(rr) };
+  }
+
+  for (const p0 of placements) {
+    const p = { ...p0 };
+    let rhythm = "weekly";
+    if (p.weeks !== 0) {
+      let lo = 0; while (!hasBit(p.weeks, lo)) lo++;
+      let hi = 31; while (!hasBit(p.weeks, hi)) hi--;
+      const fill = keep => { let m = 0; for (let i = lo; i <= hi; i++) if (keep(i)) m = (m | bit(i)) >>> 0; return m; };
+      switch ((p.code >>> 13) & 7) {
+        case 0: p.weeks = fill(() => true); break;
+        case 1: rhythm = "block"; break;
+        case 2:
+          if (((p.code >>> 19) & 1) === 1) { rhythm = "b"; p.weeks = fill(i => (plan.calendarWeek(i) ?? i) % 2 === 0); }
+          else { rhythm = "a"; p.weeks = fill(i => (plan.calendarWeek(i) ?? i) % 2 === 1); }
+          break;
+      }
+    }
+    const day = p.code & 7, start = (p.code >>> 3) & 0x1F, end = Math.max(start, (p.code >>> 8) & 0x1F);
+    if (day >= 7) continue;
+    const base = { id: p.id, day, start, end, weeks: p.weeks, rhythm };
+    switch (kindOf(p.item)) {
+      case 0x04: { const pt = makePart(p.item, p.id); if (pt) plan.lessons.push({ ...base, kind: "lesson", title: null, parts: [pt] }); break; }
+      case 0x07: {
+        const parts = (couplingCourses.get(p.item) || []).map(c => makePart(c, p.id)).filter(Boolean);
+        if (parts.length) plan.lessons.push({ ...base, kind: "lesson", title: couplingName.get(p.item) ?? null, parts });
+        break;
+      }
+      case 0x09: {
+        const m = blockMembers.get(p.item) || [];
+        const pt = { subjectID: null, classIDs: m.filter(x => plan.classes.has(x)), teacherIDs: m.filter(x => plan.teachers.has(x)), roomIDs: m.filter(x => plan.rooms.has(x)) };
+        plan.lessons.push({ ...base, kind: "blocked", title: blockName.get(p.item) ?? "Sperrung", parts: [pt] });
+        break;
+      }
+      case 0x10: {
+        const d = duties.get(p.item);
+        if (d) plan.lessons.push({ ...base, kind: "duty", title: "Aufsicht", parts: [{ subjectID: null, classIDs: [],
+          teacherIDs: plan.teachers.has(d.teacher) ? [d.teacher] : [], roomIDs: plan.rooms.has(d.room) ? [d.room] : [] }] });
+        break;
+      }
+    }
+  }
+
+  // Vertretungsplan
+  const lessonByID = new Map(plan.lessons.map(l => [l.id, l]));
+  const classify = refs => ({ subjectID: null, classIDs: refs.filter(x => plan.classes.has(x)),
+    teacherIDs: refs.filter(x => plan.teachers.has(x)), roomIDs: refs.filter(x => plan.rooms.has(x)) });
+
+  for (const a of rawAbsences) {
+    const date = dateFromDayNumber(a.day);
+    if (date !== null) plan.absences.push({ refID: a.ref, date, blocks: a.blocks });
+  }
+
+  const changeByID = new Map();
+  for (const raw of rawChanges) {
+    const b = new Reader(raw.body, 1);
+    let dayNo, endP, startP, text, kindByte, catWord, placement, n;
+    try {
+      dayNo = b.u32(); endP = b.u8(); startP = b.u8(); b.skip(6); text = b.ansi();
+      kindByte = b.u8(); catWord = b.u32(); placement = b.u32(); n = b.u32();
+    } catch (e) { continue; }
+    const date = dateFromDayNumber(dayNo);
+    if (date === null || n >= 200) continue;
+    const courseIDs = [];
+    for (let i = 0; i < n; i++) { const c = attempt(() => b.u32(), null); if (c !== null) courseIDs.push(c); }
+    const rest = [];
+    for (;;) { const v = attempt(() => b.u32(), null); if (v === null) break; rest.push(v); }
+    const newTeacher = rest.find(x => plan.teachers.has(x));
+    const newRoom = rest.find(x => plan.rooms.has(x));
+
+    let original = courseIDs.map(c => makePart(c, placement === NIL ? null : placement)).filter(Boolean);
+    if (!original.length && lessonByID.has(placement)) original = lessonByID.get(placement).parts;
+
+    // Bitmaske: 1 = Ausfall, 2 = andere Lehrkraft, 8 = anderer Raum; Kategorie 2 = Mitaufsicht
+    const cancels = (kindByte & 1) !== 0, teacher = (kindByte & 2) !== 0, room = (kindByte & 8) !== 0;
+    const category = catWord & 0xFF;
+    let kind, reason;
+    if (teacher) {
+      kind = placement === NIL && !cancels ? "extra" : "substitution";
+      reason = category === 2 ? "Mitaufsicht" : (!cancels ? "zusätzlich" : "Vertretung");
+      if (room) reason += ", Raumänderung";
+    } else if (room) { kind = "roomChange"; reason = "Raumänderung"; }
+    else if (cancels) { kind = "cancelled"; reason = "Ausfall"; }
+    else { kind = "note"; reason = "Planänderung (noch offen)"; }
+    const c = { id: raw.id, date, start: Math.min(startP, endP), end: Math.max(startP, endP), kind,
+      placementID: placement === NIL ? null : placement, text, originalParts: original,
+      newTeacherIDs: teacher && newTeacher !== undefined ? [newTeacher] : [],
+      newRoomIDs: room && newRoom !== undefined ? [newRoom] : [],
+      members: emptyPart(), reason, addsTeacher: teacher && (!cancels || category === 2) };
+    changeByID.set(raw.id, c);
+    plan.changes.push(c);
+  }
+
+  for (const raw of rawEvents) {
+    const b = new Reader(raw.body, 1);
+    let dayNo, endP, startP, text, ref;
+    try { dayNo = b.u32(); endP = b.u8(); startP = b.u8(); b.skip(6); text = b.ansi(); ref = b.u32(); } catch (e) { continue; }
+    const date = dateFromDayNumber(dayNo); if (date === null) continue;
+    const s = Math.min(startP, endP), e = Math.max(startP, endP);
+    const orig = kindOf(ref) === 0x21 ? changeByID.get(ref) : undefined;
+    if (orig) {
+      plan.changes.push({ id: raw.id, date, start: s, end: e, kind: "moved", placementID: null,
+        text: text || ("Verlegt vom " + shortDate(orig.date) + ", " + orig.start + ". Std."),
+        originalParts: orig.originalParts, newTeacherIDs: [], newRoomIDs: [], members: emptyPart(),
+        reason: "zusätzlich (verlegt)", addsTeacher: false });
+    } else {
+      const n = attempt(() => b.u32(), null);
+      if (n === null || n >= 500) continue;
+      const refs = [];
+      for (let i = 0; i < n; i++) { const x = attempt(() => b.u32(), null); if (x !== null) refs.push(x); }
+      plan.changes.push({ id: raw.id, date, start: s, end: e, kind: "event", placementID: null,
+        text: text || "Sondertermin", originalParts: [], newTeacherIDs: [], newRoomIDs: [], members: classify(refs),
+        reason: "Sondertermin", addsTeacher: false });
+    }
+  }
+
+  plan.buildIndex();
+  return plan;
+}
+if (typeof module !== "undefined") module.exports = { parseLSP, Plan, shortDate, isoWeek, weekdayOf, epochDay };
+</script>
+
+<!-- ===================== Oberfläche ===================== -->
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+// ---------- Farben ----------
+const CLASS_PALETTE = [[.30,.55,.90],[.95,.60,.20],[.35,.70,.40],[.85,.35,.40],[.60,.45,.85],[.20,.70,.75],[.85,.75,.20],[.75,.45,.30],
+  [.90,.45,.75],[.45,.55,.35],[.40,.40,.65],[.55,.80,.20],[.95,.40,.10],[.10,.45,.55],[.70,.20,.55],[.55,.55,.55]];
+const rgba = (c, a) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
+function hsv(h, s, v) {
+  const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+  return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6];
+}
+const NAMED = { gray: [.56,.56,.58], orange: [1,.58,0], purple: [.69,.32,.87], red: [1,.23,.19], blue: [0,.48,1],
+  green: [.2,.78,.35], teal: [.19,.69,.78], brown: [.64,.52,.37] };
+function subjectColor(key, kind) {
+  if (kind === "blocked") return NAMED.gray;
+  if (kind === "duty") return NAMED.orange;
+  if (kind === "event") return NAMED.purple;
+  let h = 5381;
+  for (const b of UTF8.encode(key)) h = (Math.imul(h, 33) + b) >>> 0;
+  return hsv((h % 360) / 360, .55, .85);
+}
+const colorKey = (p, persp) => persp === "teachers" ? (p.classIDs[0] ?? null) : p.subjectID;
+function classColorMap(plan, sel, weekMask) {
+  const ids = new Set();
+  for (const l of plan.lessonsFor(sel, weekMask)) {
+    if (l.kind !== "lesson") continue;
+    for (const p of plan.partsOf(l, sel)) {
+      if (sel.perspective === "teachers") p.classIDs.forEach(x => ids.add(x));
+      else if (p.subjectID !== null) ids.add(p.subjectID);
+    }
+  }
+  const sorted = [...ids].sort((a, b) => collator.compare(plan.name(a), plan.name(b)));
+  const map = new Map();
+  sorted.forEach((id, i) => map.set(id, i < CLASS_PALETTE.length ? CLASS_PALETTE[i] : subjectColor(plan.name(id), "lesson")));
+  return map;
+}
+function changeColor(c) {
+  if (!c) return null;
+  if (c.reason.startsWith("Mitaufsicht")) return NAMED.brown;
+  return { cancelled: NAMED.red, substitution: NAMED.orange, roomChange: NAMED.blue, extra: NAMED.green,
+    moved: NAMED.teal, event: NAMED.purple, note: NAMED.gray }[c.kind];
+}
+
+// ---------- Zustand ----------
+const S = {
+  plan: null, fileName: "", perspective: "classes", selection: null, weekFilter: { t: "all" },
+  substitutionMode: false, search: "", history: []
+};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("lusdviewer." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("lusdviewer." + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+function weekMask() {
+  const p = S.plan; if (!p) return null;
+  switch (S.weekFilter.t) {
+    case "a": return p.cycleMasks[0] ?? null;
+    case "b": return p.cycleMasks.length > 1 ? p.cycleMasks[1] : null;
+    case "w": return bit(S.weekFilter.n - 1);
+    default: return null;
+  }
+}
+function substitutionWeek() { return S.substitutionMode && S.weekFilter.t === "w" ? S.weekFilter.n - 1 : null; }
+function defaultSubstitutionWeek() {
+  const p = S.plan; if (!p) return 0;
+  const n = Math.max(1, p.numberOfWeeks);
+  const cur = p.weekIndex(todayDay());
+  if (cur !== null && cur < n) return cur;
+  const withChanges = []; for (let i = 0; i < n; i++) if (p.changeCount(i) > 0) withChanges.push(i);
+  return withChanges.length ? withChanges[withChanges.length - 1] : 0;
+}
+function setWeekFilter(f) {
+  S.weekFilter = f;
+  if (S.substitutionMode && f.t !== "w") S.substitutionMode = false;
+  render();
+}
+function setSubstitutionMode(on) {
+  S.substitutionMode = on;
+  if (on && S.weekFilter.t !== "w") S.weekFilter = { t: "w", n: defaultSubstitutionWeek() + 1 };
+  render();
+}
+function shiftWeek(d) {
+  if (!S.plan || S.weekFilter.t !== "w") return;
+  S.weekFilter = { t: "w", n: Math.min(Math.max(1, S.weekFilter.n + d), Math.max(1, S.plan.numberOfWeeks)) };
+  render();
+}
+function weekFilterText() {
+  if (S.weekFilter.t === "w") return (S.substitutionMode ? "Vertretungsplan " : "") + S.plan.weekTitle(S.weekFilter.n - 1);
+  return { a: "A-Woche", b: "B-Woche" }[S.weekFilter.t] ?? null;
+}
+function jump(sel) {
+  if (S.selection) S.history.push(S.selection);
+  S.perspective = sel.perspective; S.selection = sel; S.search = ""; $("search").value = "";
+  closePopover(); closeSidebarIfOverlay(); render(true);
+}
+function goBack() {
+  const last = S.history.pop(); if (!last) return;
+  S.perspective = last.perspective; S.selection = last; render(true);
+}
+
+// ---------- Datei öffnen / merken ----------
+function idb() {
+  return new Promise((res, rej) => {
+    try {
+      const rq = indexedDB.open("lusd-viewer", 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore("files");
+      rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+    } catch (e) { rej(e); }
+  });
+}
+async function saveLast(name, buf) {
+  try { const db = await idb(); const tx = db.transaction("files", "readwrite"); tx.objectStore("files").put({ name, buf, saved: Date.now() }, "last"); } catch (e) {}
+}
+async function loadLast() {
+  try {
+    const db = await idb();
+    return await new Promise(res => { const rq = db.transaction("files").objectStore("files").get("last"); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); });
+  } catch (e) { return null; }
+}
+function openBytes(buf, name, remember) {
+  let plan;
+  try { plan = parseLSP(new Uint8Array(buf)); }
+  catch (e) { showError("„" + name + "“ konnte nicht gelesen werden: " + (e.message || e)); return false; }
+  S.plan = plan; S.fileName = name; S.history = []; S.substitutionMode = false; S.weekFilter = { t: "all" };
+  const savedP = store.get("perspective", "classes");
+  S.perspective = ["classes", "teachers", "rooms"].includes(savedP) ? savedP : "classes";
+  const savedSel = store.get("selection", null);
+  const items = plan.items(S.perspective);
+  if (savedSel && savedSel.perspective === S.perspective && items.some(i => i.id === savedSel.id)) S.selection = savedSel;
+  else S.selection = items.length ? { perspective: S.perspective, id: items[0].id } : null;
+  if (remember) saveLast(name, buf);
+  $("welcomeError").hidden = true;
+  render(true);
+  return true;
+}
+async function openFile(file) {
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  openBytes(buf, file.name, true);
+}
+function showError(msg) {
+  if (S.plan) { toast(msg); return; }
+  const e = $("welcomeError"); e.textContent = msg; e.hidden = false;
+}
+
+// ---------- Darstellung ----------
+function render(scrollList) {
+  const p = S.plan;
+  $("welcome").hidden = !!p;
+  $("main").hidden = !p;
+  $("planTools").hidden = !p;
+  $("fileLabel").textContent = p ? S.fileName : "";
+  if (!p) return;
+  store.set("perspective", S.perspective);
+  if (S.selection) store.set("selection", S.selection);
+  renderToolbar(); renderSidebar(scrollList); renderPlan();
+}
+
+function renderToolbar() {
+  const p = S.plan;
+  $("backBtn").disabled = !S.history.length;
+  const m = $("modeBtn");
+  m.innerHTML = "";
+  m.appendChild(document.createTextNode(S.substitutionMode ? "Vertretungsplan" : "Stundenplan"));
+  m.appendChild(el("span", "modeLong", "-Modus"));
+  m.classList.toggle("on", S.substitutionMode);
+  $("prevWeek").disabled = !S.substitutionMode;
+  $("nextWeek").disabled = !S.substitutionMode;
+  const sel = $("weekSelect");
+  sel.innerHTML = "";
+  const add = (v, t) => { const o = el("option", null, t); o.value = v; sel.appendChild(o); };
+  add("all", "Alle Wochen");
+  add("a", "A-Woche (ungerade KW)");
+  add("b", "B-Woche (gerade KW)");
+  const cur = p.weekIndex(todayDay());
+  for (let n = 1; n <= Math.max(1, p.numberOfWeeks); n++) add("w" + n, (cur === n - 1 ? "● " : "") + p.weekTitle(n - 1));
+  sel.value = S.weekFilter.t === "w" ? "w" + S.weekFilter.n : S.weekFilter.t;
+  $("todayBtn").disabled = cur === null || cur >= p.numberOfWeeks;
+}
+
+function filteredItems() {
+  const all = S.plan.items(S.perspective);
+  const q = S.search.trim().toLowerCase();
+  if (!q) return all;
+  return all.filter(i => i.label.toLowerCase().includes(q) || i.detail.toLowerCase().includes(q));
+}
+function renderSidebar(scroll) {
+  document.querySelectorAll("#perspSeg button").forEach(b => b.classList.toggle("on", b.dataset.p === S.perspective));
+  const items = filteredItems();
+  const list = $("list"); list.innerHTML = "";
+  const labels = { classes: "Klassen", teachers: "Lehrkräfte", rooms: "Räume" };
+  let selEl = null;
+  for (const it of items) {
+    const d = el("div", "item");
+    d.appendChild(el("div", "l", it.label));
+    if (it.detail) d.appendChild(el("div", "d", it.detail));
+    if (S.selection && S.selection.perspective === S.perspective && S.selection.id === it.id) { d.classList.add("sel"); selEl = d; }
+    d.onclick = () => { if (!(S.selection && S.selection.perspective === S.perspective && S.selection.id === it.id)) jump({ perspective: S.perspective, id: it.id }); else closeSidebarIfOverlay(); };
+    list.appendChild(d);
+  }
+  $("count").textContent = items.length + " " + labels[S.perspective];
+  if (scroll && selEl) selEl.scrollIntoView({ block: "nearest" });
+}
+
+function legendEl(plan, sel, mask, interactive) {
+  const map = classColorMap(plan, sel, mask);
+  const ids = [...map.keys()].sort((a, b) => collator.compare(plan.name(a), plan.name(b)));
+  const box = el("div", "legend");
+  for (const id of ids) {
+    const s = el("span"); const i = el("i"); const c = map.get(id);
+    i.style.background = rgba(c, .45); i.style.border = "1px solid " + rgba(c, .8);
+    s.appendChild(i); s.appendChild(document.createTextNode(plan.name(id)));
+    if (interactive && sel.perspective === "teachers") {
+      s.classList.add("click"); s.title = "Klassenplan " + plan.name(id) + " anzeigen";
+      s.onclick = () => jump({ perspective: "classes", id });
+    }
+    box.appendChild(s);
+  }
+  return box;
+}
+
+function renderPlan() {
+  const p = S.plan, sel = S.selection;
+  const head = $("planhead"), wrap = $("gridwrap");
+  head.innerHTML = ""; wrap.innerHTML = "";
+  if (!sel) { head.appendChild(el("div", "sub", "Bitte links eine Klasse, Lehrkraft oder einen Raum auswählen.")); return; }
+  head.appendChild(el("h1", null, p.title_(sel)));
+  const sub = p.subtitle(sel); if (sub) head.appendChild(el("div", "sub", sub));
+  head.appendChild(legendEl(p, sel, weekMask(), true));
+  const rowH = window.innerWidth < 700 ? 56 : 62;
+  wrap.appendChild(buildGrid(p, sel, weekMask(), substitutionWeek(), { rowH, interactive: true }));
+}
+
+// Ordnet überlappende Stunden nebeneinander an (A links, B rechts, übrige dazwischen)
+function placeLessons(items, reserveAB) {
+  const sorted = items.slice().sort((x, y) => x.lesson.start - y.lesson.start || x.lesson.end - y.lesson.end || x.lesson.id - y.lesson.id);
+  const clusters = []; let clusterEnd = -Infinity;
+  for (const it of sorted) {
+    if (it.lesson.start > clusterEnd || !clusters.length) clusters.push([]);
+    clusters[clusters.length - 1].push(it);
+    clusterEnd = it.lesson.start > clusterEnd ? it.lesson.end : Math.max(clusterEnd, it.lesson.end);
+  }
+  const lanes = group => {
+    const ends = [], assign = [];
+    for (const it of group) {
+      const i = ends.findIndex(e => e < it.lesson.start);
+      if (i >= 0) { ends[i] = it.lesson.end; assign.push(i); } else { assign.push(ends.length); ends.push(it.lesson.end); }
+    }
+    return { assign, count: ends.length };
+  };
+  const out = [];
+  for (const c of clusters) {
+    const a = c.filter(x => x.lesson.rhythm === "a"), b = c.filter(x => x.lesson.rhythm === "b");
+    const m = c.filter(x => x.lesson.rhythm !== "a" && x.lesson.rhythm !== "b");
+    const la = lanes(a), lm = lanes(m), lb = lanes(b);
+    let na = la.count, nb = lb.count;
+    if (reserveAB) { if (nb > 0 && na === 0) na = 1; if (na > 0 && nb === 0) nb = 1; }
+    const total = Math.max(1, na + lm.count + nb);
+    a.forEach((it, i) => out.push({ ...it, lane: la.assign[i], lanes: total }));
+    m.forEach((it, i) => out.push({ ...it, lane: na + lm.assign[i], lanes: total }));
+    b.forEach((it, i) => out.push({ ...it, lane: na + lm.count + lb.assign[i], lanes: total }));
+  }
+  return out;
+}
+
+function buildGrid(plan, sel, mask, subWeek, opts) {
+  const all = subWeek !== null ? plan.substitutionItems(sel, subWeek)
+    : plan.lessonsFor(sel, mask).map(l => ({ lesson: l, parts: plan.partsOf(l, sel), change: null }));
+  const lessons = all.map(x => x.lesson);
+  const absences = subWeek !== null ? plan.absencesFor(sel, subWeek) : [];
+  const per = plan.periodRange;
+  const colors = classColorMap(plan, sel, mask);
+  const dayCount = Math.max(5, (lessons.length ? Math.max(...lessons.map(l => l.day)) : 4) + 1);
+  const duties = all.filter(x => x.lesson.kind === "duty");
+  const pauses = [...new Set(duties.map(x => x.lesson.start))];
+  const gapH = 18, labelW = 34;
+  const headerH = subWeek === null ? 26 : 40;
+  const rowH = opts.rowH;
+  const top = p => headerH + (p - per.lo) * rowH + gapH * pauses.filter(x => x < p).length;
+  const height = headerH + per.count * rowH + gapH * pauses.length;
+  const colX = (d, frac = 0) => `calc(${labelW}px + (100% - ${labelW}px) * ${(d + frac) / dayCount})`;
+  const colW = (frac) => `calc((100% - ${labelW}px) * ${frac / dayCount})`;
+
+  const g = el("div", "grid"); g.style.height = height + "px";
+  // Kopf
+  for (let d = 0; d < dayCount; d++) {
+    const h = el("div", "dayhead"); h.style.left = colX(d); h.style.width = colW(1); h.style.height = headerH + "px";
+    if (subWeek !== null && plan.weekStart(subWeek) !== null) {
+      h.appendChild(el("div", null, DAY_NAMES[d] + " " + shortDate(plan.weekStart(subWeek) + d)));
+      const a = absences.find(x => weekdayOf(x.date) === d);
+      if (a) h.appendChild(el("span", "absent", "abwesend " + absencePeriodText(a)));
+    } else h.appendChild(el("div", null, DAY_NAMES[d]));
+    g.appendChild(h);
+  }
+  // Zeilen
+  for (let i = 0; i < per.count; i++) {
+    const p = per.lo + i;
+    const row = el("div", "row"); row.style.top = top(p) + "px"; row.style.height = rowH + "px";
+    if (i % 2 === 0) row.style.background = "var(--stripe)";
+    g.appendChild(row);
+    const lab = el("div", "plabel", p + "."); lab.style.top = top(p) + "px"; lab.style.height = rowH + "px";
+    g.appendChild(lab);
+  }
+  for (let d = 0; d <= dayCount; d++) {
+    const v = el("div", "vline"); v.style.left = colX(d); v.style.top = headerH + "px"; v.style.height = (height - headerH) + "px";
+    g.appendChild(v);
+  }
+  // Aufsichten
+  for (const k of pauses) {
+    const b = el("div", "pause"); b.style.top = (top(k + 1) - gapH) + "px"; b.style.height = gapH + "px"; g.appendChild(b);
+  }
+  for (const it of duties) {
+    const d = it.lesson, ch = it.change;
+    const rooms = (d.parts[0]?.roomIDs || []).map(x => plan.name(x)).join(" ");
+    const badge = subWeek === null && plan.rhythmBadge(d) ? " (" + plan.rhythmBadge(d) + ")" : "";
+    let chText = "";
+    if (ch) { const reason = ch.reason || CHANGE_LABEL[ch.kind]; chText = ch.newTeacherIDs.length ? " – " + reason + ": " + ch.newTeacherIDs.map(x => plan.name(x)).join(" ") : " – " + reason; }
+    const bar = el("div", "duty", (d.start === 0 ? "Aufsicht vor Unterricht " : "Aufsicht ") + rooms + badge + chText);
+    bar.style.background = ch ? "rgba(255,59,48,.85)" : "rgba(255,149,0,.85)";
+    bar.style.left = `calc(${colX(d.day)} + 4px)`; bar.style.width = `calc(${colW(1)} - 8px)`;
+    bar.style.top = (top(d.start + 1) - gapH + 1.5) + "px";
+    bar.title = d.start === 0 ? "Aufsicht vor der 1. Stunde" : "Aufsicht in der Pause nach der " + d.start + ". Stunde";
+    g.appendChild(bar);
+  }
+  // Stunden
+  const byDay = new Map();
+  for (const it of all) { if (it.lesson.kind === "duty") continue; if (!byDay.has(it.lesson.day)) byDay.set(it.lesson.day, []); byDay.get(it.lesson.day).push(it); }
+  for (const [day, items] of byDay) {
+    for (const pl of placeLessons(items, mask === null && subWeek === null)) {
+      const first = Math.max(pl.lesson.start, per.lo), last = Math.min(pl.lesson.end, per.hi);
+      const card = lessonCard(plan, pl, sel, colors);
+      card.style.left = `calc(${colX(day, pl.lane / pl.lanes)} + 2px)`;
+      card.style.width = `calc(${colW(1 / pl.lanes)} - 4px)`;
+      card.style.top = (top(first) + 2) + "px";
+      card.style.height = Math.max(10, top(last) + rowH - top(first) - 4) + "px";
+      if (opts.interactive) { card.classList.add("click"); card.onclick = ev => { ev.stopPropagation(); showDetail(pl, card); }; }
+      g.appendChild(card);
+    }
+  }
+  return g;
+}
+
+function partLine(plan, p, persp) {
+  const subj = p.subjectID !== null ? (plan.subjects.get(p.subjectID)?.short ?? "") : "";
+  let names;
+  if (persp === "classes") names = p.teacherIDs.concat(p.roomIDs);
+  else if (persp === "teachers") names = p.classIDs.concat(p.roomIDs);
+  else names = p.classIDs.concat(p.teacherIDs);
+  return [subj, names.map(x => plan.name(x)).join(" ")];
+}
+function changeLine(plan, c, persp, selID) {
+  if (!c) return null;
+  const reason = c.reason || CHANGE_LABEL[c.kind];
+  const teachers = c.newTeacherIDs.map(x => plan.name(x)).join(" ");
+  const rooms = c.newRoomIDs.map(x => plan.name(x)).join(" ");
+  if (persp === "teachers" && c.newTeacherIDs.includes(selID)) {
+    const orig = c.originalParts.flatMap(p => p.teacherIDs).filter(x => x !== selID).map(x => plan.name(x));
+    return orig.length ? reason + " für " + orig.join(" ") : reason;
+  }
+  const det = [];
+  if (teachers) det.push(teachers);
+  if (rooms) det.push("Raum " + rooms);
+  return det.length ? reason + ": " + det.join(", ") : reason;
+}
+
+function lessonCard(plan, pl, sel, colors) {
+  const lesson = pl.lesson, parts = pl.parts, change = pl.change, persp = sel.perspective;
+  const first = parts[0] || lesson.parts[0] || emptyPart();
+  const key = first.subjectID !== null ? (plan.subjects.get(first.subjectID)?.short ?? "") : (lesson.title ?? "");
+  const ck = lesson.kind === "lesson" ? colorKey(first, persp) : null;
+  const color = (ck !== null && colors.get(ck)) || subjectColor(key, lesson.kind);
+  const badge = change ? null : plan.rhythmBadge(lesson);
+  const cancelled = change?.kind === "cancelled";
+  const cc = changeColor(change);
+
+  const card = el("div", "card");
+  card.style.background = rgba(color, cancelled ? .12 : (lesson.kind === "lesson" ? .35 : .18));
+  card.style.border = change ? "2px solid " + rgba(cc, 1) : "1px solid " + rgba(color, .7);
+  const topRow = el("div", "top");
+  if (lesson.kind === "lesson") { const s = el("span", "subj" + (cancelled ? " strike" : ""), partLine(plan, first, persp)[0]); topRow.appendChild(s); }
+  else topRow.appendChild(el("span", "ttl", lesson.title ?? ""));
+  if (badge) topRow.appendChild(el("span", "badge", badge));
+  card.appendChild(topRow);
+  if (lesson.kind === "lesson") {
+    card.appendChild(el("div", "names" + (cancelled ? " strike" : ""), partLine(plan, first, persp)[1]));
+    for (const p of parts.slice(1, 4)) { const l = partLine(plan, p, persp); card.appendChild(el("div", "more" + (cancelled ? " strike" : ""), l[0] + " " + l[1])); }
+    if (parts.length > 4) card.appendChild(el("div", "note", "+ " + (parts.length - 4) + " weitere"));
+    if (!change && lesson.title && (parts.length > 1 || (persp === "classes" && lesson.parts.length > 1))) card.appendChild(el("div", "note", lesson.title));
+  } else {
+    const rooms = first.roomIDs.map(x => plan.name(x)).join(" ");
+    if (rooms) card.appendChild(el("div", "more", rooms));
+  }
+  const cl = changeLine(plan, change, persp, sel.id);
+  if (cl) { const c = el("div", "chg", cl); c.style.background = rgba(cc, 1); card.appendChild(c); }
+  if (change && change.text && change.kind !== "event") card.appendChild(el("div", "chgtext", change.text));
+  card.title = [partLine(plan, first, persp).join(" "), cl].filter(Boolean).join(" – ");
+  return card;
+}
+
+// ---------- Detailfenster ----------
+function showDetail(pl, anchor) {
+  const plan = S.plan, lesson = pl.lesson, change = pl.change;
+  const pop = $("popover"); pop.innerHTML = "";
+  const close = el("button", "close", "✕"); close.onclick = closePopover; close.setAttribute("aria-label", "Schließen"); pop.appendChild(close);
+  pop.appendChild(el("h3", null, DAY_NAMES[Math.min(lesson.day, 6)] + ", " + (lesson.start === lesson.end ? lesson.start + ". Stunde" : lesson.start + ".–" + lesson.end + ". Stunde")));
+  if (lesson.title) pop.appendChild(el("div", "muted", lesson.title));
+  const chips = (ids, persp) => {
+    const box = el("div", "chips");
+    for (const id of ids) {
+      const b = el("button", null, plan.name(id));
+      if (persp === "teachers") { const t = plan.teachers.get(id); b.title = "Lehrerplan von " + (t ? plan.fullName(t) : "") + " anzeigen"; }
+      else if (persp === "rooms") { const r = plan.rooms.get(id); b.title = "Raumplan anzeigen" + (r && r.long ? " (" + r.long + ")" : ""); }
+      else b.title = "Klassenplan anzeigen";
+      b.onclick = () => jump({ perspective: persp, id });
+      box.appendChild(b);
+    }
+    return box;
+  };
+  const labeled = (label, content) => { const d = el("div", "lab"); d.appendChild(el("span", null, label)); d.appendChild(content); return d; };
+  if (change) {
+    const l = el("div", "chgline", "Planänderung: " + (change.reason || CHANGE_LABEL[change.kind]) + " am " + shortDate(change.date));
+    l.style.color = change.kind === "cancelled" ? "#d32f2f" : "#e08a00"; pop.appendChild(l);
+    if (change.text && change.kind !== "event") { const t = el("div", null, change.text); t.style.fontStyle = "italic"; pop.appendChild(t); }
+    if (change.newTeacherIDs.length) pop.appendChild(labeled(change.addsTeacher ? "Zusätzlich" : "Vertretung", chips(change.newTeacherIDs, "teachers")));
+    if (change.newRoomIDs.length) pop.appendChild(labeled("Neuer Raum", chips(change.newRoomIDs, "rooms")));
+  } else {
+    const r = plan.rhythmText(lesson); if (r) pop.appendChild(el("div", "muted", r));
+  }
+  pop.appendChild(el("hr"));
+  for (const p of (change ? pl.parts : lesson.parts)) {
+    const d = el("div", "part");
+    const s = p.subjectID !== null ? plan.subjects.get(p.subjectID) : null;
+    if (s) d.appendChild(el("div", "s", s.long === s.short ? s.short : s.short + " – " + s.long));
+    if (p.classIDs.length) d.appendChild(labeled("Klasse", chips(p.classIDs, "classes")));
+    if (p.teacherIDs.length) d.appendChild(labeled("Lehrkraft", chips(p.teacherIDs, "teachers")));
+    if (p.roomIDs.length) d.appendChild(labeled("Raum", chips(p.roomIDs, "rooms")));
+    pop.appendChild(d);
+  }
+  pop.style.display = "block"; $("backdrop").style.display = "block";
+  // neben der Karte platzieren
+  const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  let x = r.right + 8; if (x + pw > vw - 8) x = r.left - pw - 8; if (x < 8) x = Math.max(8, Math.min(vw - pw - 8, r.left));
+  let y = Math.min(Math.max(8, r.top), vh - ph - 8);
+  pop.style.left = x + "px"; pop.style.top = Math.max(8, y) + "px";
+}
+function closePopover() { $("popover").style.display = "none"; $("backdrop").style.display = "none"; }
+
+// ---------- Drucken ----------
+function printPages(sels) {
+  const area = $("printArea"); area.innerHTML = "";
+  const p = S.plan, mask = weekMask(), sw = substitutionWeek(), wt = weekFilterText();
+  const stamp = new Date().toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+  for (const sel of sels) {
+    const page = el("div", "page");
+    const ph = el("div", "ph");
+    ph.appendChild(el("h2", null, p.title_(sel)));
+    if (wt) ph.appendChild(el("span", "w", "· " + wt));
+    ph.appendChild(el("span", "t", p.title));
+    page.appendChild(ph);
+    const sub = p.subtitle(sel); if (sub) page.appendChild(el("div", "sub", sub));
+    page.appendChild(legendEl(p, sel, mask, false));
+    const per = p.periodRange;
+    const rowH = Math.max(24, Math.floor((620 - (sw === null ? 26 : 40) - 18 * 3) / per.count));
+    page.appendChild(buildGrid(p, sel, mask, sw, { rowH, interactive: false }));
+    const pf = el("div", "pf"); pf.appendChild(el("span", null, S.fileName)); pf.appendChild(el("span", null, "Gedruckt am " + stamp));
+    page.appendChild(pf);
+    area.appendChild(page);
+  }
+  setTimeout(() => {
+    const t0 = Date.now();
+    try { window.print(); } catch (e) {}
+    // In eingebetteten Ansichten (z. B. Vorschau-Rahmen) blockiert der Browser das Drucken manchmal stillschweigend.
+    if (window.self !== window.top && Date.now() - t0 < 150) {
+      toast("Falls kein Druckdialog erschienen ist: Diese eingebettete Ansicht darf nicht drucken. Öffne den LUSD-Viewer direkt über seine eigene Adresse, dann klappt Drucken und „Als PDF sichern“.");
+    }
+  }, 50);
+}
+
+// ---------- Hinweis ----------
+let toastTimer = null;
+function toast(msg) {
+  $("toastText").textContent = msg; $("toast").style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").style.display = "none"; }, 12000);
+}
+$("toastClose").onclick = () => { $("toast").style.display = "none"; };
+
+// ---------- Seitenleiste auf schmalen Bildschirmen ----------
+function closeSidebarIfOverlay() { $("main").classList.remove("showSidebar"); }
+
+// ---------- Ereignisse ----------
+$("openBtn").onclick = $("openBtn2").onclick = () => $("fileInput").click();
+$("fileInput").onchange = e => { const f = e.target.files[0]; e.target.value = ""; openFile(f); };
+$("backBtn").onclick = goBack;
+$("modeBtn").onclick = () => setSubstitutionMode(!S.substitutionMode);
+$("prevWeek").onclick = () => shiftWeek(-1);
+$("nextWeek").onclick = () => shiftWeek(1);
+$("todayBtn").onclick = () => { const cur = S.plan.weekIndex(todayDay()); if (cur !== null) setWeekFilter({ t: "w", n: cur + 1 }); };
+$("weekSelect").onchange = e => { const v = e.target.value; setWeekFilter(v[0] === "w" ? { t: "w", n: +v.slice(1) } : { t: v }); };
+$("printBtn").onclick = () => { if (S.selection) printPages([S.selection]); };
+$("printAllBtn").onclick = () => { printPages(S.plan.items(S.perspective).map(i => ({ perspective: S.perspective, id: i.id }))); };
+$("sidebarToggle").onclick = () => $("main").classList.toggle("showSidebar");
+$("search").oninput = e => { S.search = e.target.value; renderSidebar(false); };
+document.querySelectorAll("#perspSeg button").forEach(b => b.onclick = () => { S.perspective = b.dataset.p; S.search = ""; $("search").value = ""; renderSidebar(true); });
+$("backdrop").onclick = closePopover;
+$("content").addEventListener("click", () => closeSidebarIfOverlay());
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closePopover(); closeSidebarIfOverlay(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") { e.preventDefault(); $("fileInput").click(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "p" && S.selection) { e.preventDefault(); printPages([S.selection]); }
+  if (!S.plan || /input|select|textarea/i.test(document.activeElement?.tagName || "")) return;
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+    const items = filteredItems(); const i = items.findIndex(x => S.selection && x.id === S.selection.id && S.selection.perspective === S.perspective);
+    const j = Math.min(items.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)));
+    if (items[j] && j !== i) { e.preventDefault(); jump({ perspective: S.perspective, id: items[j].id }); }
+  }
+});
+window.addEventListener("resize", () => { if (S.plan) { closePopover(); renderPlan(); } });
+// Drag & Drop
+let dragDepth = 0;
+window.addEventListener("dragenter", e => { if (e.dataTransfer?.types?.includes("Files")) { dragDepth++; $("dropzone").style.display = "flex"; } });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropzone").style.display = "none"; } });
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; $("dropzone").style.display = "none"; const f = e.dataTransfer?.files?.[0]; if (f) openFile(f); });
+
+// App-Symbol (für „Zum Home-Bildschirm“) zur Laufzeit zeichnen
+(function makeIcon() {
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 180; const g = c.getContext("2d");
+    g.fillStyle = "#0a64d6"; g.fillRect(0, 0, 180, 180);
+    g.fillStyle = "#fff"; g.beginPath(); g.roundRect ? g.roundRect(30, 38, 120, 112, 14) : g.rect(30, 38, 120, 112); g.fill();
+    g.fillStyle = "#e53935"; g.fillRect(30, 38, 120, 28);
+    g.fillStyle = "#0a64d6";
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) g.fillRect(40 + k * 27, 76 + r * 24, 20, 16);
+    const url = c.toDataURL("image/png");
+    $("touchIcon").href = url; $("favIcon").href = url;
+  } catch (e) {}
+})();
+
+// Start: zuletzt geöffneten Plan laden
+(async function start() {
+  const last = await loadLast();
+  if (last && last.buf) {
+    if (!openBytes(last.buf, last.name, false)) render();
+  } else render();
+})();
+</script>
+</body>
+</html>
