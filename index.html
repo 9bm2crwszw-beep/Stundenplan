@@ -734,7 +734,7 @@ const colorKey = (p, persp) => persp === "teachers" ? (p.classIDs[0] ?? null) : 
 function classColorMap(plan, sel, weekMask) {
   const ids = new Set();
   for (const l of plan.lessonsFor(sel, weekMask)) {
-    if (l.kind !== "lesson") continue;
+    if (l.kind !== "lesson" || l.day > 4) continue;
     for (const p of plan.partsOf(l, sel)) {
       if (sel.perspective === "teachers") p.classIDs.forEach(x => ids.add(x));
       else if (p.subjectID !== null) ids.add(p.subjectID);
@@ -983,14 +983,19 @@ function dutyHelp(s) {
     7: "2. Aufsicht in der Mittagspause nach der 6. Stunde (zweite Hälfte)" }[s] ?? ("Aufsicht in der Pause nach der " + s + ". Stunde");
 }
 
+// Angezeigt werden nur Montag bis Freitag – wie im LUSD-Planer. Die .lsp-Datei enthält vereinzelt Steckungen
+// auf dem Samstag (dort offenbar abgelegt/geparkt), die das Original nicht anzeigt.
+const SHOWN_DAYS = 5;
+
 function buildGrid(plan, sel, mask, subWeek, opts) {
-  const all = subWeek !== null ? plan.substitutionItems(sel, subWeek)
-    : plan.lessonsFor(sel, mask).map(l => ({ lesson: l, parts: plan.partsOf(l, sel), change: null }));
+  const all = (subWeek !== null ? plan.substitutionItems(sel, subWeek)
+    : plan.lessonsFor(sel, mask).map(l => ({ lesson: l, parts: plan.partsOf(l, sel), change: null })))
+    .filter(x => x.lesson.day < SHOWN_DAYS);
   const lessons = all.map(x => x.lesson);
   const absences = subWeek !== null ? plan.absencesFor(sel, subWeek) : [];
   const per = plan.periodRange;
   const colors = classColorMap(plan, sel, mask);
-  const dayCount = Math.max(5, (lessons.length ? Math.max(...lessons.map(l => l.day)) : 4) + 1);
+  const dayCount = SHOWN_DAYS;
   const duties = all.filter(x => x.lesson.kind === "duty");
   const pauses = [...new Set(duties.map(x => dutySlot(x.lesson.start)))];
   const gapH = 18, labelW = 34;
